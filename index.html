@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Girasol Animado 🌻</title>
+<style>
+  body {
+    background: #000;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    margin: 0;
+    font-family: "Inter", sans-serif;
+  }
+  canvas { 
+    background: #000; 
+    display: block;
+  }
+  .mensaje {
+    margin-top: 15px;
+    font-size: 22px;
+    font-weight: bold;
+    text-align: center;
+    background: linear-gradient(90deg, #FFD700, #FFF8DC, #FFD700);
+    background-size: 200%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: brillo 3s linear infinite;
+  }
+  @keyframes brillo {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+  .emoji {
+    display: inline-block;
+    animation: rebote 1.5s ease-in-out infinite, latido 1.2s ease-in-out infinite;
+  }
+  @keyframes rebote {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  @keyframes latido {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.2); }
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas" width="600" height="500"></canvas>
+<div class="mensaje">
+  Aquí sus flores amarillas hechas por mí, Levin <span class="emoji">😊</span>
+</div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+// Colores del girasol
+const POT_COLOR = "#B45309";       
+const POT_LIGHT = "#C4722C";       
+const POT_SHADOW = "#8B3600";      
+const EARTH_COLOR = "#5C3B07";     
+const EARTH_WET_COLOR = "#4A2E06"; 
+const SEED_COLOR = "#4B2E06";      
+const WATER_COLOR = "#00BFFF";     
+const STEM_COLOR = "#2E7D32";      
+const CENTER_COLOR = "#5C3B07";    
+
+// Dimensiones maceta
+const potX = 300;
+const potY = 350;
+const potHeight = 100;
+const topRadiusX = 60;
+const bottomRadiusX = 40;
+const bottomRadiusY = 6;
+const rebordeHeight = 15;
+
+// Semilla
+let seedY = 50; 
+const targetY = potY - potHeight - rebordeHeight; 
+let seedVisible = true;
+
+// Gota de agua
+let waterY = 50;
+let waterVisible = false;
+let earthWet = false;
+
+// Tallo
+let stemPoints = [];
+let stemGrowing = false;
+const stemMaxPoints = 160;  
+let showLeaves = false;
+
+// Escalado de hojas y flor
+let leavesScale = 0;
+let flowerScale = 0;
+let flowerVisible = false;
+
+// Pétalos
+const petals = [];
+const PETAL_COUNT = 16; 
+let petalsVisible = false;
+
+/* === ESTRELLAS PARPADEANTES === */
+const STAR_COUNT = 100;
+const stars = [];
+for (let i = 0; i < STAR_COUNT; i++) {
+  stars.push({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    r: Math.random() * 2 + 0.5,
+    brightness: Math.random(),
+    delta: Math.random() * 0.02 + 0.005
+  });
+}
+function drawStars() {
+  stars.forEach(star => {
+    star.brightness += star.delta;
+    if (star.brightness > 1 || star.brightness < 0.2) star.delta *= -1;
+    ctx.beginPath();
+    ctx.arc(star.x, star.y, star.r, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(255,255,255,${star.brightness})`;
+    ctx.fill();
+  });
+}
+
+/* === FUNCIONES GIRASOL === */
+function drawPot() {
+  const grad = ctx.createLinearGradient(potX - topRadiusX, 0, potX + topRadiusX, 0);
+  grad.addColorStop(0, POT_SHADOW);
+  grad.addColorStop(0.4, POT_COLOR);
+  grad.addColorStop(0.6, POT_LIGHT);
+  grad.addColorStop(1, POT_SHADOW);
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(potX - bottomRadiusX, potY);           
+  ctx.lineTo(potX - topRadiusX, potY - potHeight);  
+  ctx.lineTo(potX + topRadiusX, potY - potHeight);  
+  ctx.lineTo(potX + bottomRadiusX, potY);          
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const baseGrad = ctx.createRadialGradient(potX, potY, bottomRadiusX/2, potX, potY, bottomRadiusX);
+  baseGrad.addColorStop(0, POT_SHADOW);
+  baseGrad.addColorStop(1, POT_COLOR);
+  ctx.fillStyle = baseGrad;
+  ctx.beginPath();
+  ctx.ellipse(potX, potY, bottomRadiusX, bottomRadiusY, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(potX - topRadiusX - 5, potY - potHeight);                 
+  ctx.lineTo(potX - topRadiusX - 5, potY - potHeight - rebordeHeight); 
+  ctx.lineTo(potX + topRadiusX + 5, potY - potHeight - rebordeHeight); 
+  ctx.lineTo(potX + topRadiusX + 5, potY - potHeight);                 
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.ellipse(potX, potY - potHeight - rebordeHeight, topRadiusX + 5, rebordeHeight/2, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = earthWet ? EARTH_WET_COLOR : EARTH_COLOR;
+  ctx.beginPath();
+  ctx.ellipse(potX, potY - potHeight - rebordeHeight, topRadiusX - 5, rebordeHeight/2, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function drawSeed() {
+  if (!seedVisible) return;
+  ctx.fillStyle = SEED_COLOR;
+  ctx.beginPath();
+  ctx.ellipse(potX, seedY, 6, 4, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function drawWater() {
+  if (!waterVisible) return;
+  ctx.fillStyle = WATER_COLOR;
+  ctx.beginPath();
+  ctx.moveTo(potX, waterY - 10); 
+  ctx.quadraticCurveTo(potX + 6, waterY, potX, waterY + 10); 
+  ctx.quadraticCurveTo(potX - 6, waterY, potX, waterY - 10);
+  ctx.fill();
+}
+
+function drawLeaves() {
+  if (!showLeaves || stemPoints.length < 5) return;
+  if (leavesScale < 1) leavesScale += 0.02;
+  const indices = [Math.floor(stemPoints.length*0.4), Math.floor(stemPoints.length*0.55)]; 
+  indices.forEach((i, idx) => {
+    const point = stemPoints[i];
+    const direction = idx === 0 ? -1 : 1;
+    const leafLength = 35 * leavesScale;  
+    const angleUp = -0.61;  
+    const grad = ctx.createLinearGradient(point.x, point.y, point.x + leafLength * direction, point.y + angleUp * leafLength);
+    grad.addColorStop(0, "#1B4D20");  
+    grad.addColorStop(1, "#4CAF50");  
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(point.x, point.y);
+    ctx.bezierCurveTo(point.x + leafLength * 0.3 * direction, point.y + angleUp * leafLength,
+                      point.x + leafLength * 0.7 * direction, point.y + angleUp * leafLength/2,
+                      point.x + leafLength * direction, point.y);
+    ctx.bezierCurveTo(point.x + leafLength * 0.7 * direction, point.y - angleUp * leafLength/2,
+                      point.x + leafLength * 0.3 * direction, point.y - angleUp * leafLength,
+                      point.x, point.y);
+    ctx.fill();
+    ctx.strokeStyle = "black"; 
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(point.x, point.y);
+    ctx.quadraticCurveTo(point.x + leafLength/2 * direction, point.y + angleUp * leafLength/2,
+                          point.x + leafLength * direction, point.y);
+    ctx.strokeStyle = "#0F2D13";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  });
+}
+
+function drawStem() {
+  if (stemPoints.length < 2) return;
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 8; 
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(stemPoints[0].x, stemPoints[0].y);
+  for (let i = 1; i < stemPoints.length; i++) {
+    const cpX = (stemPoints[i-1].x + stemPoints[i].x)/2;
+    const cpY = (stemPoints[i-1].y + stemPoints[i].y)/2;
+    ctx.quadraticCurveTo(cpX, cpY, stemPoints[i].x, stemPoints[i].y);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = STEM_COLOR;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(stemPoints[0].x, stemPoints[0].y);
+  for (let i = 1; i < stemPoints.length; i++) {
+    const cpX = (stemPoints[i-1].x + stemPoints[i].x)/2;
+    const cpY = (stemPoints[i-1].y + stemPoints[i].y)/2;
+    ctx.quadraticCurveTo(cpX, cpY, stemPoints[i].x, stemPoints[i].y);
+  }
+  ctx.stroke();
+}
+
+function drawFlower() {
+  if (!flowerVisible) return;
+  if (flowerScale < 1) flowerScale += 0.02;
+  const tip = stemPoints[stemPoints.length -1];
+  const radius = 20 * flowerScale;
+  ctx.fillStyle = CENTER_COLOR;
+  ctx.beginPath();
+  ctx.arc(tip.x, tip.y, radius, 0, Math.PI*2);
+  ctx.fill();
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function initPetals() {
+  const tip = stemPoints[stemPoints.length -1];
+  petals.length = 0;
+  for(let i=0;i<PETAL_COUNT;i++){
+    petals.push({angle: i*(2*Math.PI/PETAL_COUNT), scale:0});
+  }
+}
+
+function drawPetals() {
+  if(!petalsVisible || stemPoints.length === 0) return;
+  const tip = stemPoints[stemPoints.length -1];
+  const centerRadius = 20;
+  const distance = centerRadius; 
+  petals.forEach((p, i) => {
+    if(p.scale < 1 && (i===0 || petals[i-1].scale>=1)) p.scale += 0.03;
+    if(p.scale>1) p.scale=1;
+    const leafLength = 35 * p.scale;
+    const leafHeight = 20 * p.scale;
+    const angle = p.angle;
+    const px = tip.x + distance * Math.cos(angle);
+    const py = tip.y + distance * Math.sin(angle);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(angle);
+    ctx.fillStyle = "#FFD93D";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(leafLength * 0.3, -leafHeight, leafLength * 0.7, -leafHeight/2, leafLength, 0);
+    ctx.bezierCurveTo(leafLength * 0.7, leafHeight/2, leafLength * 0.3, leafHeight, 0, 0);
+    ctx.fill();
+    ctx.strokeStyle = "#FFF200";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
+/* === ANIMACIÓN === */
+function animate() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawStars();
+  drawPot();
+  drawSeed();
+  drawWater();
+  drawStem();
+  drawLeaves();
+  drawFlower();
+  drawPetals();
+
+  if (seedVisible) {
+    if (seedY < targetY) seedY += 2;
+    else { seedVisible = false; waterVisible = true; }
+  }
+
+  if (waterVisible && waterY < targetY - 5) waterY += 0.8;
+  else if (waterVisible) {
+    waterY = targetY - 5;
+    waterVisible = false;
+    earthWet = true;
+    stemGrowing = true;
+    if (stemPoints.length === 0) stemPoints.push({x: potX, y: targetY - 5});
+  }
+
+  if (stemGrowing && stemPoints.length > 0 && stemPoints.length < stemMaxPoints) {
+    const last = stemPoints[stemPoints.length-1];
+    const newX = last.x + (Math.random()*4 - 2);
+    const newY = last.y - 0.8 - Math.random()*0.5; 
+    stemPoints.push({x: newX, y: newY});
+    if(stemPoints.length === stemMaxPoints) {
+      setTimeout(()=> showLeaves = true, 1000); 
+      setTimeout(()=> flowerVisible = true, 2000); 
+      setTimeout(()=> {initPetals(); petalsVisible = true;}, 3000);
+    }
+  }
+
+  requestAnimationFrame(animate);
+}
+
+animate();
+</script>
+</body>
+</html>
